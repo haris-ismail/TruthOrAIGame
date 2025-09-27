@@ -11,9 +11,10 @@ interface GameHeaderProps {
   roundNumber?: number
   remainingTime?: number
   isConnected?: boolean
+  onBackToMain?: () => void
 }
 
-export default function GameHeader({ lobbyId, playerCount, gamePhase, roundNumber, remainingTime, isConnected }: GameHeaderProps) {
+export default function GameHeader({ lobbyId, playerCount, gamePhase, roundNumber, remainingTime, isConnected, onBackToMain }: GameHeaderProps) {
   const { theme, setTheme } = useTheme()
 
   const getPhaseText = () => {
@@ -81,6 +82,17 @@ export default function GameHeader({ lobbyId, playerCount, gamePhase, roundNumbe
                 {lobbyId}
               </Badge>
             </div>
+          )}
+          
+          {onBackToMain && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onBackToMain}
+              data-testid="button-back-to-main"
+            >
+              Back to Main Menu
+            </Button>
           )}
           
           <Button

@@ -352,6 +352,27 @@ export default function GameScreen() {
     }
   }, [toast]) // Removed lobby dependency to prevent unnecessary reconnections
 
+  const handleBackToMain = () => {
+    // Clear session and reset to main page
+    clearGameSession()
+    setLobby(null)
+    setCurrentPlayer(null)
+    setCurrentRound(null)
+    setStatements([])
+    setVoteResults([])
+    setRemainingTime(0)
+    setGamePhase('lobby-entry')
+    setSessionRestored(false)
+    
+    // Disconnect from socket
+    socketService.disconnect()
+    
+    toast({
+      title: "Returned to Main Menu",
+      description: "Your session has been cleared"
+    })
+  }
+
   const handleCreateLobby = async (playerName: string, settings?: any) => {
     try {
       const result = await socketService.createLobby(playerName, settings, false)
@@ -470,6 +491,7 @@ export default function GameScreen() {
         roundNumber={gamePhase !== 'lobby' ? currentRound?.number : undefined}
         remainingTime={remainingTime}
         isConnected={isConnected}
+        onBackToMain={handleBackToMain}
       />
 
       {gamePhase === 'lobby' && (
