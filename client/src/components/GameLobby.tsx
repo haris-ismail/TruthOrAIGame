@@ -5,26 +5,24 @@ import { Separator } from '@/components/ui/separator'
 import PlayerList from './PlayerList'
 import { Play, Copy, Check } from 'lucide-react'
 import { useState } from 'react'
-
-interface Player {
-  id: string
-  name: string
-  score: number
-  isHost?: boolean
-  isReady?: boolean
-}
+import type { Lobby, Player } from '@shared/schema'
 
 interface GameLobbyProps {
-  lobbyId: string
-  players: Player[]
-  isHost: boolean
+  lobby: Lobby | null
+  currentPlayer: Player | null
   onStartGame: () => void
   onToggleReady: () => void
-  isReady: boolean
 }
 
-export default function GameLobby({ lobbyId, players, isHost, onStartGame, onToggleReady, isReady }: GameLobbyProps) {
+export default function GameLobby({ lobby, currentPlayer, onStartGame, onToggleReady }: GameLobbyProps) {
   const [copied, setCopied] = useState(false)
+  
+  if (!lobby || !currentPlayer || !lobby.players) return null
+  
+  const players = lobby.players
+  const lobbyId = lobby.id
+  const isHost = currentPlayer.isHost
+  const isReady = currentPlayer.isReady
   
   const readyCount = players.filter(p => p.isReady).length
   const canStartGame = players.length >= 3 && readyCount === players.length

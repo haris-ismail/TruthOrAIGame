@@ -9,9 +9,11 @@ interface GameHeaderProps {
   playerCount: number
   gamePhase: 'lobby' | 'truth-telling' | 'voting' | 'results'
   roundNumber?: number
+  remainingTime?: number
+  isConnected?: boolean
 }
 
-export default function GameHeader({ lobbyId, playerCount, gamePhase, roundNumber }: GameHeaderProps) {
+export default function GameHeader({ lobbyId, playerCount, gamePhase, roundNumber, remainingTime, isConnected }: GameHeaderProps) {
   const { theme, setTheme } = useTheme()
 
   const getPhaseText = () => {
@@ -58,6 +60,16 @@ export default function GameHeader({ lobbyId, playerCount, gamePhase, roundNumbe
               <Users className="h-4 w-4" />
               <span className="text-sm font-medium">{playerCount}</span>
             </div>
+            
+            {remainingTime && remainingTime > 0 && (
+              <Badge variant="destructive" className="px-2 py-1">
+                {Math.floor(remainingTime / 60)}:{String(remainingTime % 60).padStart(2, '0')}
+              </Badge>
+            )}
+            
+            {isConnected !== undefined && (
+              <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-500' : 'bg-red-500'}`} title={isConnected ? 'Connected' : 'Disconnected'} />
+            )}
           </div>
         </div>
 

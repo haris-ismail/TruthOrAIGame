@@ -5,178 +5,248 @@ import GameLobby from './GameLobby'
 import TruthTellerView from './TruthTellerView'
 import VotingView from './VotingView'
 import ResultsView from './ResultsView'
+import { socketService } from '@/lib/socket'
+import { useToast } from '@/hooks/use-toast'
+import type { Lobby, Player, Statement, VoteResult, Round } from '@shared/schema'
 
 type GamePhase = 'lobby-entry' | 'lobby' | 'truth-telling' | 'voting' | 'results'
 
-interface Player {
-  id: string
-  name: string
-  score: number
-  isHost?: boolean
-  isTruthTeller?: boolean
-  hasVoted?: boolean
-  isReady?: boolean
-}
-
-interface Statement {
-  id: string
-  text: string
-  type: 'truth' | 'ai'
-}
-
-interface VoteResult {
-  playerId: string
-  playerName: string
-  votedFor: string
-  wasCorrect: boolean
-  pointsEarned: number
-}
-
 export default function GameScreen() {
   const [gamePhase, setGamePhase] = useState<GamePhase>('lobby-entry')
-  const [lobbyId, setLobbyId] = useState('')
+  const [lobby, setLobby] = useState<Lobby | null>(null)
   const [currentPlayer, setCurrentPlayer] = useState<Player | null>(null)
-  const [players, setPlayers] = useState<Player[]>([])
-  const [roundNumber, setRoundNumber] = useState(1)
+  const [currentRound, setCurrentRound] = useState<Round | null>(null)
   const [statements, setStatements] = useState<Statement[]>([])
   const [voteResults, setVoteResults] = useState<VoteResult[]>([])
-  const [hasVoted, setHasVoted] = useState(false)
+  const [remainingTime, setRemainingTime] = useState<number>(0)
+  const [isConnected, setIsConnected] = useState(false)
+  const { toast } = useToast()
 
-  // Mock data initialization
+  // Socket connection and event listeners
   useEffect(() => {
-    // TODO: Remove mock functionality
-    if (gamePhase !== 'lobby-entry') {
-      console.log('Game phase changed to:', gamePhase)
-    }
-  }, [gamePhase])
-
-  const handleCreateLobby = (playerName: string) => {
-    // TODO: Remove mock functionality
-    const newLobbyId = Math.random().toString(36).substring(2, 8).toUpperCase()
-    const newPlayer: Player = {
-      id: '1',
-      name: playerName,
-      score: 0,
-      isHost: true,
-      isReady: true
+    socketService.connect()
+    
+    const handleConnected = () => setIsConnected(true)
+    const handleDisconnected = () => setIsConnected(false)
+    
+    const handlePlayerJoined = (player: Player) => {
+      if (lobby) {
+        const updatedPlayers = [...lobby.players, player]
+        setLobby({ ...lobby, players: updatedPlayers })
+      }
+      toast({
+        title: "Player Joined",
+        description: `${player.name} joined the lobby`
+      })
     }
     
-    setLobbyId(newLobbyId)
-    setCurrentPlayer(newPlayer)
-    setPlayers([newPlayer])
-    setGamePhase('lobby')
+    const handlePlayerLeft = (playerId: string) => {
+      if (lobby) {
+        const player = lobby.players.find(p => p.id === playerId)
+        const updatedPlayers = lobby.players.filter(p => p.id !== playerId)
+        setLobby({ ...lobby, players: updatedPlayers })
+        
+        if (player) {
+          toast({
+            title: "Player Left",
+            description: `${player.name} left the lobby`
+          })
+        }
+      }
+    }
+    
+    const handleLobbyUpdated = (updatedLobby: Lobby) => {
+      setLobby(updatedLobby)
+    }
+    
+    const handleGameStarted = (updatedLobby: Lobby) => {
+      setLobby(updatedLobby)
+      setGamePhase('truth-telling')
+      toast({
+        title: "Game Started!",
+        description: "The game has begun. Good luck!"
+      })
+    }
+    
+    const handleRoundStarted = (round: Round) => {
+      setCurrentRound(round)
+      setStatements([])
+      setVoteResults([])
+      
+      if (round.phase === 'truth-telling') {
+        setGamePhase('truth-telling')
+      }
+    }
+    
+    const handleStatementsReady = (truthStatement: Statement, aiStatement: Statement) => {
+      setStatements([truthStatement, aiStatement])
+      setGamePhase('voting')
+    }
+    
+    const handleRoundResults = (results: VoteResult[], truthTeller: Player) => {
+      setVoteResults(results)
+      setGamePhase('results')
+      
+      // Update player scores in lobby
+      if (lobby) {
+        const updatedPlayers = lobby.players.map(player => {
+          const result = results.find(r => r.playerId === player.id)
+          return result ? { ...player, score: player.score + result.pointsEarned } : player
+        })
+        setLobby({ ...lobby, players: updatedPlayers })
+      }
+    }
+    
+    const handleGameEnded = (finalScores: Player[]) => {
+      if (lobby) {
+        setLobby({ ...lobby, players: finalScores, gamePhase: 'finished' })
+      }
+      toast({
+        title: "Game Ended!",
+        description: "Thanks for playing!"
+      })
+    }
+    
+    const handleTimeUpdate = (time: number) => {
+      setRemainingTime(time)
+    }
+    
+    const handleError = (message: string) => {
+      toast({
+        title: "Error",
+        description: message,
+        variant: "destructive"
+      })
+    }
+    
+    // Register event listeners
+    socketService.on('connected', handleConnected)
+    socketService.on('disconnected', handleDisconnected)
+    socketService.on('playerJoined', handlePlayerJoined)
+    socketService.on('playerLeft', handlePlayerLeft)
+    socketService.on('lobbyUpdated', handleLobbyUpdated)
+    socketService.on('gameStarted', handleGameStarted)
+    socketService.on('roundStarted', handleRoundStarted)
+    socketService.on('statementsReady', handleStatementsReady)
+    socketService.on('roundResults', handleRoundResults)
+    socketService.on('gameEnded', handleGameEnded)
+    socketService.on('timeUpdate', handleTimeUpdate)
+    socketService.on('error', handleError)
+    
+    return () => {
+      // Clean up event listeners
+      socketService.off('connected', handleConnected)
+      socketService.off('disconnected', handleDisconnected)
+      socketService.off('playerJoined', handlePlayerJoined)
+      socketService.off('playerLeft', handlePlayerLeft)
+      socketService.off('lobbyUpdated', handleLobbyUpdated)
+      socketService.off('gameStarted', handleGameStarted)
+      socketService.off('roundStarted', handleRoundStarted)
+      socketService.off('statementsReady', handleStatementsReady)
+      socketService.off('roundResults', handleRoundResults)
+      socketService.off('gameEnded', handleGameEnded)
+      socketService.off('timeUpdate', handleTimeUpdate)
+      socketService.off('error', handleError)
+      
+      socketService.disconnect()
+    }
+  }, [lobby, toast])
+
+  const handleCreateLobby = async (playerName: string, settings?: any) => {
+    try {
+      const result = await socketService.createLobby(playerName, settings, false)
+      
+      if (result.success && result.lobby) {
+        setLobby(result.lobby)
+        const hostPlayer = result.lobby.players.find(p => p.isHost)
+        if (hostPlayer) {
+          setCurrentPlayer(hostPlayer)
+        }
+        setGamePhase('lobby')
+      } else {
+        toast({
+          title: "Failed to create lobby",
+          description: result.error || "Unknown error",
+          variant: "destructive"
+        })
+      }
+    } catch (error) {
+      console.error('Error creating lobby:', error)
+      toast({
+        title: "Failed to create lobby",
+        description: "Please try again",
+        variant: "destructive"
+      })
+    }
   }
 
-  const handleJoinLobby = (playerName: string, lobbyCode: string) => {
-    // TODO: Remove mock functionality
-    const newPlayer: Player = {
-      id: Date.now().toString(),
-      name: playerName,
-      score: 0,
-      isReady: false
+  const handleJoinLobby = async (playerName: string, lobbyCode: string) => {
+    try {
+      const result = await socketService.joinLobby(playerName, lobbyCode)
+      
+      if (result.success && result.lobby && result.player) {
+        setLobby(result.lobby)
+        setCurrentPlayer(result.player)
+        setGamePhase(result.lobby.gamePhase === 'active' ? 'truth-telling' : 'lobby')
+      } else {
+        toast({
+          title: "Failed to join lobby",
+          description: result.error || "Unknown error",
+          variant: "destructive"
+        })
+      }
+    } catch (error) {
+      console.error('Error joining lobby:', error)
+      toast({
+        title: "Failed to join lobby",
+        description: "Please try again",
+        variant: "destructive"
+      })
     }
-    
-    setLobbyId(lobbyCode)
-    setCurrentPlayer(newPlayer)
-    setPlayers(prev => [...prev, newPlayer])
-    setGamePhase('lobby')
   }
 
   const handleStartGame = () => {
-    // TODO: Remove mock functionality
-    // Randomly select truth teller
-    const randomIndex = Math.floor(Math.random() * players.length)
-    const updatedPlayers = players.map((player, index) => ({
-      ...player,
-      isTruthTeller: index === randomIndex,
-      hasVoted: false
-    }))
+    if (!lobby || !currentPlayer?.isHost) return
     
-    setPlayers(updatedPlayers)
-    setGamePhase('truth-telling')
-    setHasVoted(false)
+    socketService.startGame(lobby.id, currentPlayer.id)
   }
 
   const handleToggleReady = () => {
-    if (!currentPlayer) return
+    if (!lobby || !currentPlayer) return
     
-    const updatedPlayer = { ...currentPlayer, isReady: !currentPlayer.isReady }
-    setCurrentPlayer(updatedPlayer)
-    setPlayers(prev => prev.map(p => 
-      p.id === currentPlayer.id ? updatedPlayer : p
-    ))
+    socketService.toggleReady(lobby.id, currentPlayer.id)
   }
 
-  const handleSubmitStatement = (truthStatement: string) => {
-    // TODO: Remove mock functionality
-    // Mock AI response
-    const aiStatement = "I once trained my pet hamster to paint watercolor landscapes and sold three of his paintings to a local art gallery for $200 each."
+  const handleSubmitStatement = (statement: string) => {
+    if (!lobby || !currentPlayer) return
     
-    const newStatements: Statement[] = [
-      { id: 'truth', text: truthStatement, type: 'truth' as const },
-      { id: 'ai', text: aiStatement, type: 'ai' as const }
-    ].sort(() => Math.random() - 0.5) // Shuffle statements
-    
-    setStatements(newStatements)
-    setGamePhase('voting')
+    socketService.submitStatement(lobby.id, currentPlayer.id, statement)
   }
 
   const handleVote = (statementId: string) => {
-    if (!currentPlayer || hasVoted) return
+    if (!lobby || !currentPlayer || currentPlayer.hasVoted) return
     
-    setHasVoted(true)
+    socketService.vote(lobby.id, currentPlayer.id, statementId)
     
-    // Update player voted status
-    setPlayers(prev => prev.map(p => 
-      p.id === currentPlayer.id ? { ...p, hasVoted: true } : p
-    ))
-
-    // TODO: Remove mock functionality - simulate all votes completed after a delay
-    setTimeout(() => {
-      const truthStatement = statements.find(s => s.type === 'truth')!
-      const aiStatement = statements.find(s => s.type === 'ai')!
-      
-      // Mock vote results
-      const mockResults: VoteResult[] = players
-        .filter(p => !p.isTruthTeller)
-        .map(p => {
-          const wasCorrect = Math.random() > 0.4 // 60% get it right
-          return {
-            playerId: p.id,
-            playerName: p.name,
-            votedFor: wasCorrect ? truthStatement.id : aiStatement.id,
-            wasCorrect,
-            pointsEarned: wasCorrect ? 1 : 0
-          }
-        })
-      
-      const truthTeller = players.find(p => p.isTruthTeller)!
-      const incorrectVotes = mockResults.filter(r => !r.wasCorrect).length
-      
-      // Update scores
-      setPlayers(prev => prev.map(p => {
-        if (p.isTruthTeller) {
-          return { ...p, score: p.score + incorrectVotes }
-        }
-        const result = mockResults.find(r => r.playerId === p.id)
-        return { ...p, score: p.score + (result?.pointsEarned || 0) }
-      }))
-      
-      setVoteResults(mockResults)
-      setGamePhase('results')
-    }, 2000)
+    // Vote handling is now done via socket events
+    
+    // Vote handling is now managed by socket events
   }
 
   const handleNextRound = () => {
-    setRoundNumber(prev => prev + 1)
-    setStatements([])
-    setVoteResults([])
-    setHasVoted(false)
-    handleStartGame()
+    if (!lobby || !currentPlayer?.isHost) return
+    
+    // Start new round (handled by server)
+    const nextRoundNumber = (currentRound?.number || 0) + 1
+    if (nextRoundNumber <= lobby.settings.roundCount) {
+      setStatements([])
+      setVoteResults([])
+      setGamePhase('truth-telling')
+    }
   }
 
-  const truthTeller = players.find(p => p.isTruthTeller)
-  const votesRemaining = players.filter(p => !p.isTruthTeller && !p.hasVoted).length
+  const truthTeller = lobby?.players.find(p => p.isTruthTeller)
+  const votesRemaining = lobby?.players.filter(p => !p.isTruthTeller && !p.hasVoted).length || 0
 
   if (gamePhase === 'lobby-entry') {
     return (
@@ -190,27 +260,27 @@ export default function GameScreen() {
   return (
     <div className="min-h-screen bg-background">
       <GameHeader
-        lobbyId={lobbyId}
-        playerCount={players.length}
+        lobbyId={lobby?.id || ''}
+        playerCount={lobby?.players.length || 0}
         gamePhase={gamePhase as Exclude<GamePhase, 'lobby-entry'>}
-        roundNumber={gamePhase !== 'lobby' ? roundNumber : undefined}
+        roundNumber={gamePhase !== 'lobby' ? currentRound?.number : undefined}
+        remainingTime={remainingTime}
+        isConnected={isConnected}
       />
 
       {gamePhase === 'lobby' && (
         <GameLobby
-          lobbyId={lobbyId}
-          players={players}
-          isHost={currentPlayer?.isHost || false}
-          onStartGame={handleStartGame}
+          lobby={lobby}
+          currentPlayer={currentPlayer}
           onToggleReady={handleToggleReady}
-          isReady={currentPlayer?.isReady || false}
+          onStartGame={handleStartGame}
         />
       )}
 
       {gamePhase === 'truth-telling' && currentPlayer?.isTruthTeller && (
         <TruthTellerView
           playerName={currentPlayer.name}
-          roundNumber={roundNumber}
+          roundNumber={currentRound?.number || 1}
           onSubmitStatement={handleSubmitStatement}
         />
       )}
@@ -230,10 +300,10 @@ export default function GameScreen() {
       {gamePhase === 'voting' && !currentPlayer?.isTruthTeller && (
         <VotingView
           statements={statements}
-          players={players}
-          roundNumber={roundNumber}
+          players={lobby?.players || []}
+          roundNumber={currentRound?.number || 1}
           onVote={handleVote}
-          hasVoted={hasVoted}
+          hasVoted={currentPlayer?.hasVoted || false}
           votesRemaining={votesRemaining}
         />
       )}
@@ -255,8 +325,8 @@ export default function GameScreen() {
           truthStatement={statements.find(s => s.type === 'truth')!}
           aiStatement={statements.find(s => s.type === 'ai')!}
           voteResults={voteResults}
-          players={players}
-          roundNumber={roundNumber}
+          players={lobby?.players || []}
+          roundNumber={currentRound?.number || 1}
           truthTellerName={truthTeller?.name || ''}
           truthTellerPoints={voteResults.filter(r => !r.wasCorrect).length}
           onNextRound={handleNextRound}
