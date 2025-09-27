@@ -83,7 +83,7 @@ export default function GameScreen() {
     }
   }, [sessionRestored])
 
-  // Socket connection and event listeners
+  // Socket connection and event listeners (mount only)
   useEffect(() => {
     socketService.connect()
     
@@ -258,6 +258,24 @@ export default function GameScreen() {
       })
     }
     
+    const handleReconnected = (lobby: Lobby, player: Player) => {
+      console.log(`Reconnected event received: lobby ${lobby.id} with ${lobby.players.length} players, current player: ${player.name}`)
+      
+      // Update state from server response
+      setLobby(lobby)
+      setCurrentPlayer(player) 
+      setGamePhase(lobby.gamePhase === 'waiting' ? 'lobby' : 'truth-telling')
+      
+      // Save session after successful reconnection
+      saveGameSession(lobby, player, lobby.gamePhase === 'waiting' ? 'lobby' : 'truth-telling')
+      
+      // Provide user feedback
+      toast({
+        title: "Reconnected",
+        description: "Successfully reconnected to the lobby"
+      })
+    }
+    
     // Register event listeners
     console.log('Registering Socket.IO event listeners...')
     socketService.on('connected', handleConnected)
@@ -273,6 +291,7 @@ export default function GameScreen() {
     socketService.on('gameEnded', handleGameEnded)
     socketService.on('timeUpdate', handleTimeUpdate)
     socketService.on('error', handleError)
+    socketService.on('reconnected', handleReconnected)
     console.log('Socket.IO event listeners registered.')
     
     return () => {
@@ -290,10 +309,12 @@ export default function GameScreen() {
       socketService.off('gameEnded', handleGameEnded)
       socketService.off('timeUpdate', handleTimeUpdate)
       socketService.off('error', handleError)
+      socketService.off('reconnected', handleReconnected)
       
+      // Only disconnect on component unmount, not on every lobby change
       socketService.disconnect()
     }
-  }, [lobby, toast])
+  }, [toast]) // Removed lobby dependency to prevent unnecessary reconnections
 
   const handleCreateLobby = async (playerName: string, settings?: any) => {
     try {
