@@ -55,7 +55,39 @@ export default function GameScreen() {
       }
     }
     
+    const handlePlayerReady = (playerId: string, isReady: boolean) => {
+      console.log(`Player ready event received: ${playerId} = ${isReady}`)
+      if (currentPlayer) {
+        console.log(`Current player is: ${currentPlayer.name} (${currentPlayer.id})`)
+        console.log(`Current player ready state: ${currentPlayer.isReady}`)
+      }
+      
+      if (lobby) {
+        const updatedPlayers = lobby.players.map(player => 
+          player.id === playerId ? { ...player, isReady } : player
+        )
+        setLobby({ ...lobby, players: updatedPlayers })
+        
+        // Update current player state if it's us
+        if (currentPlayer && currentPlayer.id === playerId) {
+          console.log(`Updating current player ready state from ${currentPlayer.isReady} to ${isReady}`)
+          setCurrentPlayer({ ...currentPlayer, isReady })
+        }
+      }
+    }
+    
     const handleLobbyUpdated = (updatedLobby: Lobby) => {
+      console.log(`Lobby updated event received with ${updatedLobby.players.length} players`)
+      
+      // Update current player first to ensure consistency
+      if (currentPlayer) {
+        const updatedCurrentPlayer = updatedLobby.players.find(p => p.id === currentPlayer.id)
+        if (updatedCurrentPlayer) {
+          console.log(`Updating current player in lobby update: ${updatedCurrentPlayer.name} ready=${updatedCurrentPlayer.isReady}`)
+          setCurrentPlayer(updatedCurrentPlayer)
+        }
+      }
+      
       setLobby(updatedLobby)
     }
     
@@ -120,10 +152,12 @@ export default function GameScreen() {
     }
     
     // Register event listeners
+    console.log('Registering Socket.IO event listeners...')
     socketService.on('connected', handleConnected)
     socketService.on('disconnected', handleDisconnected)
     socketService.on('playerJoined', handlePlayerJoined)
     socketService.on('playerLeft', handlePlayerLeft)
+    socketService.on('playerReady', handlePlayerReady)
     socketService.on('lobbyUpdated', handleLobbyUpdated)
     socketService.on('gameStarted', handleGameStarted)
     socketService.on('roundStarted', handleRoundStarted)
@@ -132,6 +166,7 @@ export default function GameScreen() {
     socketService.on('gameEnded', handleGameEnded)
     socketService.on('timeUpdate', handleTimeUpdate)
     socketService.on('error', handleError)
+    console.log('Socket.IO event listeners registered.')
     
     return () => {
       // Clean up event listeners
@@ -139,6 +174,7 @@ export default function GameScreen() {
       socketService.off('disconnected', handleDisconnected)
       socketService.off('playerJoined', handlePlayerJoined)
       socketService.off('playerLeft', handlePlayerLeft)
+      socketService.off('playerReady', handlePlayerReady)
       socketService.off('lobbyUpdated', handleLobbyUpdated)
       socketService.off('gameStarted', handleGameStarted)
       socketService.off('roundStarted', handleRoundStarted)

@@ -12,6 +12,7 @@ import type {
 class SocketService {
   private socket: Socket<ServerToClientEvents, ClientToServerEvents> | null = null;
   private listeners: Map<string, Function[]> = new Map();
+  private readyToggleTimeout: NodeJS.Timeout | null = null;
 
   connect() {
     if (this.socket?.connected) return this.socket;
@@ -109,7 +110,16 @@ class SocketService {
   }
 
   toggleReady(lobbyId: string, playerId: string) {
-    this.socket?.emit('toggleReady', lobbyId, playerId);
+    // Throttle ready toggle to prevent rapid clicks
+    if (this.readyToggleTimeout) {
+      clearTimeout(this.readyToggleTimeout);
+    }
+    
+    this.readyToggleTimeout = setTimeout(() => {
+      console.log('Toggling ready state:', lobbyId, playerId);
+      this.socket?.emit('toggleReady', lobbyId, playerId);
+      this.readyToggleTimeout = null;
+    }, 300); // 300ms throttle
   }
 
   startGame(lobbyId: string, hostId: string) {

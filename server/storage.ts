@@ -100,7 +100,7 @@ export class MemStorage implements IStorage {
     const lobby = this.lobbies.get(lobbyId);
     if (!lobby) return false;
     
-    // Check if player already exists
+    // Check if player already exists by ID
     const existingPlayerIndex = lobby.players.findIndex(p => p.id === player.id);
     if (existingPlayerIndex >= 0) {
       // Update existing player (reconnection case)
@@ -111,6 +111,13 @@ export class MemStorage implements IStorage {
         lastSeen: new Date() 
       };
     } else {
+      // Check for duplicate player name and remove old entry (different socket ID case)
+      const duplicateNameIndex = lobby.players.findIndex(p => p.name === player.name);
+      if (duplicateNameIndex >= 0) {
+        console.log(`Removing duplicate player name ${player.name} from lobby ${lobbyId}`);
+        lobby.players.splice(duplicateNameIndex, 1);
+      }
+      
       // Add new player
       if (lobby.players.length >= lobby.settings.maxPlayers) return false;
       lobby.players.push(player);

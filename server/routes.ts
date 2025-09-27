@@ -134,17 +134,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
     // Toggle Ready State
     socket.on("toggleReady", async (lobbyId, playerId) => {
       try {
+        console.log(`Toggle ready received: lobbyId=${lobbyId}, playerId=${playerId}`);
         const player = await storage.getPlayer(lobbyId, playerId);
-        if (!player) return;
+        if (!player) {
+          console.log(`Player not found: ${playerId} in lobby ${lobbyId}`);
+          return;
+        }
 
         const newReadyState = !player.isReady;
+        console.log(`Updating player ${player.name} ready state from ${player.isReady} to ${newReadyState}`);
         await storage.updatePlayer(lobbyId, playerId, { isReady: newReadyState });
 
         io.to(lobbyId).emit("playerReady", playerId, newReadyState);
+        console.log(`Emitted playerReady event to lobby ${lobbyId}: ${playerId} = ${newReadyState}`);
         
         const updatedLobby = await storage.getLobby(lobbyId);
         if (updatedLobby) {
           io.to(lobbyId).emit("lobbyUpdated", updatedLobby);
+          console.log(`Emitted lobbyUpdated to ${lobbyId} with ${updatedLobby.players.length} players`);
         }
 
       } catch (error) {

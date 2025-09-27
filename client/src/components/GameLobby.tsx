@@ -16,6 +16,7 @@ interface GameLobbyProps {
 
 export default function GameLobby({ lobby, currentPlayer, onStartGame, onToggleReady }: GameLobbyProps) {
   const [copied, setCopied] = useState(false)
+  const [isToggling, setIsToggling] = useState(false)
   
   if (!lobby || !currentPlayer || !lobby.players) return null
   
@@ -44,8 +45,16 @@ export default function GameLobby({ lobby, currentPlayer, onStartGame, onToggleR
   }
 
   const handleToggleReady = () => {
+    if (isToggling) return // Prevent multiple clicks
+    
     console.log('Toggling ready state:', !isReady)
+    setIsToggling(true)
     onToggleReady()
+    
+    // Reset toggle state after delay
+    setTimeout(() => {
+      setIsToggling(false)
+    }, 500)
   }
 
   return (
@@ -105,16 +114,15 @@ export default function GameLobby({ lobby, currentPlayer, onStartGame, onToggleR
                     </div>
 
                     <div className="flex gap-3">
-                      {!isHost && (
-                        <Button
-                          variant={isReady ? "secondary" : "default"}
-                          onClick={handleToggleReady}
-                          className="flex-1"
-                          data-testid="button-toggle-ready"
-                        >
-                          {isReady ? "Not Ready" : "Ready to Play"}
-                        </Button>
-                      )}
+                      <Button
+                        variant={isReady ? "secondary" : "default"}
+                        onClick={handleToggleReady}
+                        disabled={isToggling}
+                        className="flex-1"
+                        data-testid="button-toggle-ready"
+                      >
+                        {isToggling ? "Updating..." : (isReady ? "Not Ready" : "Ready to Play")}
+                      </Button>
                       
                       {isHost && (
                         <Button
