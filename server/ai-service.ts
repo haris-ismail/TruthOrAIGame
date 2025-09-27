@@ -41,7 +41,7 @@ export class AIService {
         response_format: { type: "json_object" }
       });
 
-      const result = JSON.parse(response.choices[0].message.content);
+      const result = JSON.parse(response.choices[0].message.content || '{}');
       
       const statement: Statement = {
         id: `ai_${Date.now()}`,
@@ -57,9 +57,11 @@ export class AIService {
       };
 
     } catch (error) {
-      console.error('AI generation failed:', error);
+      console.error('AI generation failed, using fallback statement:', error);
       // Fallback to a simple fake statement
-      return this.generateFallbackStatement(truthStatement);
+      const fallback = this.generateFallbackStatement(truthStatement);
+      console.log(`Using fallback statement: ${fallback.statement.text.substring(0, 50)}...`);
+      return fallback;
     }
   }
 
@@ -170,7 +172,7 @@ complexity_score: 0.0-1.0 (sentence structure and vocabulary complexity)
         response_format: { type: "json_object" }
       });
 
-      const result = JSON.parse(response.choices[0].message.content);
+      const result = JSON.parse(response.choices[0].message.content || '{}');
       
       return {
         believabilityScore: result.believability_score || 0.7,

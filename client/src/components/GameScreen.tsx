@@ -264,10 +264,10 @@ export default function GameScreen() {
       // Update state from server response
       setLobby(lobby)
       setCurrentPlayer(player) 
-      setGamePhase(lobby.gamePhase === 'waiting' ? 'lobby' : 'truth-telling')
+      setGamePhase(lobby.gamePhase === 'lobby' ? 'lobby' : 'truth-telling')
       
       // Save session after successful reconnection
-      saveGameSession(lobby, player, lobby.gamePhase === 'waiting' ? 'lobby' : 'truth-telling')
+      saveGameSession(lobby, player, lobby.gamePhase === 'lobby' ? 'lobby' : 'truth-telling')
       
       // Provide user feedback
       toast({

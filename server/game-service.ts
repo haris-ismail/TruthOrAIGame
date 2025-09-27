@@ -109,8 +109,26 @@ export class GameService {
       authorId: playerId
     };
 
-    // Generate AI fake statement
-    const aiResult = await aiService.generateOptimalFakeStatement(statement, lobby.settings);
+    // Generate AI fake statement with error handling
+    let aiResult;
+    try {
+      console.log(`Generating AI statement for lobby ${lobbyId}, round ${currentRound.number}`);
+      aiResult = await aiService.generateOptimalFakeStatement(statement, lobby.settings);
+      console.log(`AI statement generated successfully: ${aiResult.statement.text.substring(0, 50)}...`);
+    } catch (error) {
+      console.error(`AI generation failed for lobby ${lobbyId}, using emergency fallback:`, error);
+      
+      // Emergency fallback - create a simple fake statement
+      aiResult = {
+        statement: {
+          id: `ai_emergency_${Date.now()}`,
+          text: "I once accidentally became a local celebrity when my sneeze was so loud it set off car alarms in the entire parking lot.",
+          type: 'ai' as const,
+          believabilityScore: 0.5
+        },
+        believabilityScore: 0.5
+      };
+    }
     
     // Update round with statements
     await storage.updateRound(lobbyId, currentRound.number, {
