@@ -17,6 +17,12 @@ class SocketService {
   connect() {
     if (this.socket?.connected) return this.socket;
 
+    // Clean up previous socket if it exists
+    if (this.socket) {
+      this.socket.removeAllListeners();
+      this.socket.disconnect();
+    }
+
     this.socket = io(window.location.origin, {
       autoConnect: true,
       reconnection: true,
@@ -24,19 +30,39 @@ class SocketService {
       reconnectionDelay: 1000,
     });
 
-    // Set up event forwarding
-    this.socket.on('playerJoined', (player) => this.emit('playerJoined', player));
-    this.socket.on('playerLeft', (playerId) => this.emit('playerLeft', playerId));
-    this.socket.on('playerReady', (playerId, isReady) => this.emit('playerReady', playerId, isReady));
-    this.socket.on('gameStarted', (lobby) => this.emit('gameStarted', lobby));
+    console.log('Registering Socket.IO event listeners...');
+    
+    // Set up event forwarding with debugging
+    this.socket.on('playerJoined', (player) => {
+      console.log('Socket received playerJoined:', player.name);
+      this.emit('playerJoined', player);
+    });
+    this.socket.on('playerLeft', (playerId) => {
+      console.log('Socket received playerLeft:', playerId);
+      this.emit('playerLeft', playerId);
+    });
+    this.socket.on('playerReady', (playerId, isReady) => {
+      console.log('Socket received playerReady:', playerId, '=', isReady);
+      this.emit('playerReady', playerId, isReady);
+    });
+    this.socket.on('gameStarted', (lobby) => {
+      console.log('Socket received gameStarted for lobby:', lobby.id);
+      this.emit('gameStarted', lobby);
+    });
     this.socket.on('roundStarted', (round) => this.emit('roundStarted', round));
     this.socket.on('statementsReady', (truth, ai) => this.emit('statementsReady', truth, ai));
     this.socket.on('playerVoted', (playerId) => this.emit('playerVoted', playerId));
     this.socket.on('roundResults', (results, truthTeller) => this.emit('roundResults', results, truthTeller));
     this.socket.on('gameEnded', (finalScores) => this.emit('gameEnded', finalScores));
-    this.socket.on('lobbyUpdated', (lobby) => this.emit('lobbyUpdated', lobby));
+    this.socket.on('lobbyUpdated', (lobby) => {
+      console.log('Socket received lobbyUpdated:', lobby.id, 'with', lobby.players.length, 'players');
+      this.emit('lobbyUpdated', lobby);
+    });
     this.socket.on('error', (message) => this.emit('error', message));
-    this.socket.on('reconnected', (lobby, player) => this.emit('reconnected', lobby, player));
+    this.socket.on('reconnected', (lobby, player) => {
+      console.log('Socket received reconnected:', lobby.id, player.name);
+      this.emit('reconnected', lobby, player);
+    });
     this.socket.on('timeUpdate', (remainingTime) => this.emit('timeUpdate', remainingTime));
 
     // Connection events
@@ -50,6 +76,7 @@ class SocketService {
       this.emit('disconnected');
     });
 
+    console.log('Socket.IO event listeners registered.');
     return this.socket;
   }
 
@@ -143,7 +170,13 @@ class SocketService {
   }
 
   reconnectToLobby(lobbyId: string, playerId: string) {
-    this.socket?.emit('reconnect', lobbyId, playerId);
+    console.log('Emitting reconnect event:', lobbyId, playerId);
+    if (this.socket?.connected) {
+      this.socket.emit('reconnect', lobbyId, playerId);
+      console.log('Reconnect event emitted successfully');
+    } else {
+      console.log('Socket not connected, cannot emit reconnect');
+    }
   }
 
   isConnected() {

@@ -11,6 +11,46 @@ import type { Lobby, Player, Statement, VoteResult, Round } from '@shared/schema
 
 type GamePhase = 'lobby-entry' | 'lobby' | 'truth-telling' | 'voting' | 'results'
 
+// Session storage utilities
+const saveGameSession = (lobby: Lobby | null, player: Player | null, phase: GamePhase) => {
+  try {
+    if (lobby && player) {
+      const sessionData = {
+        lobby,
+        player,
+        phase,
+        timestamp: Date.now()
+      }
+      localStorage.setItem('truthOrAISession', JSON.stringify(sessionData))
+      console.log('Session saved:', lobby.id, player.name)
+    }
+  } catch (error) {
+    console.error('Failed to save session:', error)
+  }
+}
+
+const loadGameSession = () => {
+  try {
+    const sessionData = localStorage.getItem('truthOrAISession')
+    if (sessionData) {
+      const parsed = JSON.parse(sessionData)
+      // Only restore if session is less than 30 minutes old
+      if (Date.now() - parsed.timestamp < 30 * 60 * 1000) {
+        console.log('Loading session:', parsed.lobby.id, parsed.player.name)
+        return parsed
+      }
+    }
+  } catch (error) {
+    console.error('Failed to load session:', error)
+  }
+  return null
+}
+
+const clearGameSession = () => {
+  localStorage.removeItem('truthOrAISession')
+  console.log('Session cleared')
+}
+
 export default function GameScreen() {
   const [gamePhase, setGamePhase] = useState<GamePhase>('lobby-entry')
   const [lobby, setLobby] = useState<Lobby | null>(null)
@@ -20,7 +60,28 @@ export default function GameScreen() {
   const [voteResults, setVoteResults] = useState<VoteResult[]>([])
   const [remainingTime, setRemainingTime] = useState<number>(0)
   const [isConnected, setIsConnected] = useState(false)
+  const [sessionRestored, setSessionRestored] = useState(false)
   const { toast } = useToast()
+
+  // Session restoration on component mount
+  useEffect(() => {
+    const session = loadGameSession()
+    if (session && !sessionRestored) {
+      console.log('Restoring session for:', session.player.name, 'in lobby:', session.lobby.id)
+      setLobby(session.lobby)
+      setCurrentPlayer(session.player)
+      setGamePhase(session.phase)
+      setSessionRestored(true)
+      
+      // Attempt to reconnect to the lobby
+      setTimeout(() => {
+        if (session.lobby && session.player) {
+          console.log('Attempting to reconnect to lobby:', session.lobby.id)
+          socketService.reconnectToLobby(session.lobby.id, session.player.id)
+        }
+      }, 1000)
+    }
+  }, [sessionRestored])
 
   // Socket connection and event listeners
   useEffect(() => {
@@ -30,10 +91,38 @@ export default function GameScreen() {
     const handleDisconnected = () => setIsConnected(false)
     
     const handlePlayerJoined = (player: Player) => {
-      if (lobby) {
-        const updatedPlayers = [...lobby.players, player]
-        setLobby({ ...lobby, players: updatedPlayers })
-      }
+      console.log('handlePlayerJoined called for player:', player.name, 'ID:', player.id)
+      
+      // Use function update to avoid stale closure
+      setLobby(prevLobby => {
+        if (!prevLobby) {
+          console.log('No lobby found in handlePlayerJoined')
+          return prevLobby
+        }
+        
+        console.log('Current lobby players before join:', prevLobby.players.map(p => p.name))
+        // Check if player already exists to avoid duplicates
+        const playerExists = prevLobby.players.some(p => p.id === player.id)
+        if (!playerExists) {
+          const updatedPlayers = [...prevLobby.players, player]
+          console.log('Updated players after join:', updatedPlayers.map(p => p.name))
+          const updatedLobby = { ...prevLobby, players: updatedPlayers }
+          
+          // Save session with updated lobby
+          setCurrentPlayer(prevPlayer => {
+            if (prevPlayer) {
+              saveGameSession(updatedLobby, prevPlayer, gamePhase)
+            }
+            return prevPlayer
+          })
+          
+          return updatedLobby
+        } else {
+          console.log('Player already exists in lobby, skipping duplicate add')
+          return prevLobby
+        }
+      })
+      
       toast({
         title: "Player Joined",
         description: `${player.name} joined the lobby`
@@ -41,10 +130,11 @@ export default function GameScreen() {
     }
     
     const handlePlayerLeft = (playerId: string) => {
-      if (lobby) {
-        const player = lobby.players.find(p => p.id === playerId)
-        const updatedPlayers = lobby.players.filter(p => p.id !== playerId)
-        setLobby({ ...lobby, players: updatedPlayers })
+      setLobby(prevLobby => {
+        if (!prevLobby) return prevLobby
+        
+        const player = prevLobby.players.find(p => p.id === playerId)
+        const updatedPlayers = prevLobby.players.filter(p => p.id !== playerId)
         
         if (player) {
           toast({
@@ -52,43 +142,60 @@ export default function GameScreen() {
             description: `${player.name} left the lobby`
           })
         }
-      }
+        
+        return { ...prevLobby, players: updatedPlayers }
+      })
     }
     
     const handlePlayerReady = (playerId: string, isReady: boolean) => {
       console.log(`Player ready event received: ${playerId} = ${isReady}`)
-      if (currentPlayer) {
-        console.log(`Current player is: ${currentPlayer.name} (${currentPlayer.id})`)
-        console.log(`Current player ready state: ${currentPlayer.isReady}`)
-      }
       
-      if (lobby) {
-        const updatedPlayers = lobby.players.map(player => 
+      // Use function updates to avoid stale closures
+      setLobby(prevLobby => {
+        if (!prevLobby) return prevLobby
+        
+        const updatedPlayers = prevLobby.players.map(player => 
           player.id === playerId ? { ...player, isReady } : player
         )
-        setLobby({ ...lobby, players: updatedPlayers })
-        
-        // Update current player state if it's us
-        if (currentPlayer && currentPlayer.id === playerId) {
-          console.log(`Updating current player ready state from ${currentPlayer.isReady} to ${isReady}`)
-          setCurrentPlayer({ ...currentPlayer, isReady })
+        return { ...prevLobby, players: updatedPlayers }
+      })
+      
+      // Update current player state if it's us
+      setCurrentPlayer(prevPlayer => {
+        if (prevPlayer) {
+          console.log(`Current player is: ${prevPlayer.name} (${prevPlayer.id})`)
+          console.log(`Current player ready state: ${prevPlayer.isReady}`)
+          
+          if (prevPlayer.id === playerId) {
+            console.log(`Updating current player ready state from ${prevPlayer.isReady} to ${isReady}`)
+            return { ...prevPlayer, isReady }
+          }
         }
-      }
+        return prevPlayer
+      })
     }
     
     const handleLobbyUpdated = (updatedLobby: Lobby) => {
       console.log(`Lobby updated event received with ${updatedLobby.players.length} players`)
+      console.log(`Player names in updated lobby:`, updatedLobby.players.map(p => p.name))
       
-      // Update current player first to ensure consistency
+      // Update current player first to ensure consistency  
+      let updatedCurrentPlayer = currentPlayer
       if (currentPlayer) {
-        const updatedCurrentPlayer = updatedLobby.players.find(p => p.id === currentPlayer.id)
-        if (updatedCurrentPlayer) {
-          console.log(`Updating current player in lobby update: ${updatedCurrentPlayer.name} ready=${updatedCurrentPlayer.isReady}`)
-          setCurrentPlayer(updatedCurrentPlayer)
+        const foundPlayer = updatedLobby.players.find(p => p.id === currentPlayer.id)
+        if (foundPlayer) {
+          console.log(`Updating current player in lobby update: ${foundPlayer.name} ready=${foundPlayer.isReady}`)
+          setCurrentPlayer(foundPlayer)
+          updatedCurrentPlayer = foundPlayer
         }
       }
       
       setLobby(updatedLobby)
+      
+      // Save session whenever lobby updates
+      if (updatedCurrentPlayer) {
+        saveGameSession(updatedLobby, updatedCurrentPlayer, gamePhase)
+      }
     }
     
     const handleGameStarted = (updatedLobby: Lobby) => {
@@ -193,12 +300,14 @@ export default function GameScreen() {
       const result = await socketService.createLobby(playerName, settings, false)
       
       if (result.success && result.lobby) {
-        setLobby(result.lobby)
         const hostPlayer = result.lobby.players.find(p => p.isHost)
         if (hostPlayer) {
+          setLobby(result.lobby)
           setCurrentPlayer(hostPlayer)
+          setGamePhase('lobby')
+          // Save session after successful lobby creation
+          saveGameSession(result.lobby, hostPlayer, 'lobby')
         }
-        setGamePhase('lobby')
       } else {
         toast({
           title: "Failed to create lobby",
@@ -224,6 +333,8 @@ export default function GameScreen() {
         setLobby(result.lobby)
         setCurrentPlayer(result.player)
         setGamePhase(result.lobby.gamePhase === 'active' ? 'truth-telling' : 'lobby')
+        // Save session after successful lobby join
+        saveGameSession(result.lobby, result.player, result.lobby.gamePhase === 'active' ? 'truth-telling' : 'lobby')
       } else {
         toast({
           title: "Failed to join lobby",
