@@ -49,7 +49,10 @@ class SocketService {
       console.log('Socket received gameStarted for lobby:', lobby.id);
       this.emit('gameStarted', lobby);
     });
-    this.socket.on('roundStarted', (round) => this.emit('roundStarted', round));
+    this.socket.on('roundStarted', (round) => {
+      console.log('Socket received roundStarted event:', round);
+      this.emit('roundStarted', round);
+    });
     this.socket.on('statementsReady', (truth, ai) => this.emit('statementsReady', truth, ai));
     this.socket.on('playerVoted', (playerId) => this.emit('playerVoted', playerId));
     this.socket.on('roundResults', (results, truthTeller) => this.emit('roundResults', results, truthTeller));

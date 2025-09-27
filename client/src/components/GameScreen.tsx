@@ -208,9 +208,45 @@ export default function GameScreen() {
     }
     
     const handleRoundStarted = (round: Round) => {
+      console.log('Round started event received:', round)
       setCurrentRound(round)
       setStatements([])
       setVoteResults([])
+      
+      // Use functional updates to avoid stale closure issues
+      setCurrentPlayer(prevPlayer => {
+        if (!prevPlayer) {
+          console.log('No current player found in handleRoundStarted')
+          return prevPlayer
+        }
+        
+        const isCurrentPlayerTruthTeller = round.truthTellerId === prevPlayer.id
+        console.log(`Truth teller assignment: ${round.truthTellerId}, current player: ${prevPlayer.id}, is truth teller: ${isCurrentPlayerTruthTeller}`)
+        
+        return {
+          ...prevPlayer,
+          isTruthTeller: isCurrentPlayerTruthTeller
+        }
+      })
+      
+      setLobby(prevLobby => {
+        if (!prevLobby) {
+          console.log('No lobby found in handleRoundStarted')
+          return prevLobby
+        }
+        
+        // Update all players' isTruthTeller status
+        const updatedPlayers = prevLobby.players.map(player => ({
+          ...player,
+          isTruthTeller: player.id === round.truthTellerId
+        }))
+        
+        console.log(`Updated lobby players with truth teller assignments`)
+        return {
+          ...prevLobby,
+          players: updatedPlayers
+        }
+      })
       
       if (round.phase === 'truth-telling') {
         setGamePhase('truth-telling')
