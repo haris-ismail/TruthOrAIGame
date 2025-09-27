@@ -223,7 +223,8 @@ export class MemStorage implements IStorage {
     const cutoffTime = new Date(Date.now() - inactiveThresholdMinutes * 60 * 1000);
     let cleanedUp = 0;
     
-    for (const [id, lobby] of this.lobbies.entries()) {
+    const lobbyEntries = Array.from(this.lobbies.entries());
+    for (const [id, lobby] of lobbyEntries) {
       // Mark disconnected players
       let hasActivePlayers = false;
       
@@ -264,8 +265,9 @@ export class MemStorage implements IStorage {
   }
 
   async getPlayerBySocketId(socketId: string): Promise<{ lobby: Lobby, player: Player } | undefined> {
-    for (const lobby of this.lobbies.values()) {
-      const player = lobby.players.find(p => p.socketId === socketId);
+    const lobbies = Array.from(this.lobbies.values());
+    for (const lobby of lobbies) {
+      const player = lobby.players.find((p: Player) => p.socketId === socketId);
       if (player) {
         return { lobby, player };
       }
