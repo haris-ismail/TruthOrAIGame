@@ -100,12 +100,16 @@ export default function GameScreen() {
           return prevLobby
         }
         
-        console.log('Current lobby players before join:', prevLobby.players.map(p => p.name))
-        // Check if player already exists to avoid duplicates
-        const playerExists = prevLobby.players.some(p => p.id === player.id)
+        console.log('Current lobby players before join:', prevLobby.players.map(p => `${p.name}(${p.id})`))
+        
+        // Check if player already exists by ID OR by name (to match server logic)
+        const playerExists = prevLobby.players.some(p => p.id === player.id || p.name === player.name)
+        
         if (!playerExists) {
-          const updatedPlayers = [...prevLobby.players, player]
-          console.log('Updated players after join:', updatedPlayers.map(p => p.name))
+          // Remove any existing player with same name (matching server behavior)
+          const filteredPlayers = prevLobby.players.filter(p => p.name !== player.name && p.id !== player.id)
+          const updatedPlayers = [...filteredPlayers, player]
+          console.log('Updated players after join:', updatedPlayers.map(p => `${p.name}(${p.id})`))
           const updatedLobby = { ...prevLobby, players: updatedPlayers }
           
           // Save session with updated lobby
@@ -461,13 +465,10 @@ export default function GameScreen() {
   const handleNextRound = () => {
     if (!lobby || !currentPlayer?.isHost) return
     
-    // Start new round (handled by server)
-    const nextRoundNumber = (currentRound?.number || 0) + 1
-    if (nextRoundNumber <= lobby.settings.roundCount) {
-      setStatements([])
-      setVoteResults([])
-      setGamePhase('truth-telling')
-    }
+    console.log('Host requesting next round for lobby:', lobby.id)
+    
+    // Call server to start next round
+    socketService.startNextRound(lobby.id, currentPlayer.id)
   }
 
   const truthTeller = lobby?.players.find(p => p.isTruthTeller)

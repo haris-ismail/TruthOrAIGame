@@ -171,10 +171,15 @@ export class GameService {
     await storage.updateRound(lobbyId, currentRound.number, { votes: updatedVotes });
 
     // Check if all eligible players have voted
-    const eligibleVoters = lobby.players.filter(p => !p.isTruthTeller && p.isConnected);
+    const eligibleVoters = lobby.players.filter(p => !p.isTruthTeller);
     const totalVotes = Object.keys(updatedVotes).length;
 
+    console.log(`Vote submitted in lobby ${lobbyId}: ${totalVotes}/${eligibleVoters.length} eligible voters`)
+    console.log(`Eligible voters:`, eligibleVoters.map(p => p.name))
+    console.log(`Votes received from:`, Object.keys(updatedVotes))
+
     if (totalVotes >= eligibleVoters.length) {
+      console.log(`All votes received! Processing results for lobby ${lobbyId}`)
       // All votes are in, proceed to results
       await this.processRoundResults(lobbyId, currentRound.number);
     }

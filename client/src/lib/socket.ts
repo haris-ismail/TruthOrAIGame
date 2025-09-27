@@ -156,6 +156,10 @@ class SocketService {
     this.socket?.emit('startGame', lobbyId, hostId);
   }
 
+  startNextRound(lobbyId: string, hostId: string) {
+    this.socket?.emit('startNextRound', lobbyId, hostId);
+  }
+
   submitStatement(lobbyId: string, playerId: string, statement: string) {
     this.socket?.emit('submitStatement', { lobbyId, playerId, statement });
   }

@@ -265,6 +265,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
     });
 
+    // Start Next Round
+    socket.on("startNextRound", async (lobbyId, hostId) => {
+      try {
+        const lobby = await storage.getLobby(lobbyId);
+        if (!lobby || lobby.hostId !== hostId) {
+          socket.emit("error", "Only host can start next round");
+          return;
+        }
+
+        if (lobby.gamePhase !== 'active') {
+          socket.emit("error", "Game must be active to start next round");
+          return;
+        }
+
+        console.log(`Starting next round for lobby ${lobbyId}`);
+        
+        const round = await gameService.startRound(lobbyId);
+        if (!round) {
+          socket.emit("error", "Failed to start next round");
+          return;
+        }
+
+        const updatedLobby = await storage.getLobby(lobbyId);
+        if (updatedLobby) {
+          io.to(lobbyId).emit("roundStarted", round);
+          console.log(`Next round started: Round ${round.number} in lobby ${lobbyId}`);
+        }
+
+      } catch (error) {
+        console.error("Start next round error:", error);
+        socket.emit("error", "Failed to start next round");
+      }
+    });
+
     // Update Host Settings
     socket.on("updateHostSettings", async (data) => {
       try {
